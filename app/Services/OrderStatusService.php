@@ -93,17 +93,16 @@ class OrderStatusService
 
     public function cancelUnpaid(Order $order, User $actor, string $reason): Order
     {
-        if ($order->payment_status === PaymentStatus::Paid) {
-            throw ValidationException::withMessages(['order' => 'Pesanan berbayar memerlukan penanganan admin/refund.']);
-        }
-        if (! in_array($order->order_status, [OrderStatus::AwaitingPayment, OrderStatus::AwaitingConfirmation], true)
-            || $order->fulfillment_status !== FulfillmentStatus::Unfulfilled) {
-            throw ValidationException::withMessages(['order' => 'Pesanan yang sudah diproses tidak dapat dibatalkan dari alur ini.']);
-        }
-        $this->inventoryService->release($order, $reason);
-        $order->update(['cancelled_at' => now()]);
+        return DB::transaction(function () use ($order, $actor, $reason): Order {
+            $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
+            if (! $locked->canCancel()) {
+                throw ValidationException::withMessages(['order' => 'Pesanan hanya dapat dibatalkan sebelum dibayar dan sebelum dikonfirmasi admin. Jika sudah membayar atau pembayaran sedang diperiksa, hubungi toko.']);
+            }
+            $this->inventoryService->release($locked, $reason);
+            $locked->update(['cancelled_at' => now()]);
 
-        return $this->changeOrder($order, OrderStatus::Cancelled, $actor, $reason);
+            return $this->changeOrder($locked, OrderStatus::Cancelled, $actor, $reason);
+        }, 3);
     }
 
     private function changeOrder(Order $order, OrderStatus $next, User $actor, string $reason): Order

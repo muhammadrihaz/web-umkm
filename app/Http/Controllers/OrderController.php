@@ -25,7 +25,12 @@ class OrderController extends Controller
     public function cancel(Request $request, Order $order, OrderStatusService $service): RedirectResponse
     {
         $this->authorize('cancel', $order);
-        $data = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:500']]);
+        $data = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:500']], [
+            'reason.required' => 'Alasan pembatalan wajib diisi.',
+            'reason.string' => 'Alasan pembatalan harus berupa teks.',
+            'reason.min' => 'Alasan pembatalan minimal 5 karakter.',
+            'reason.max' => 'Alasan pembatalan maksimal 500 karakter.',
+        ]);
         $service->cancelUnpaid($order, $request->user(), $data['reason']);
 
         return back()->with('success', 'Pesanan dibatalkan dan reservasi stok dilepas.');

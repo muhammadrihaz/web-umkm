@@ -58,6 +58,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
     Route::get('/', DashboardController::class)->name('dashboard');
     Route::resource('categories', CategoryController::class)->except('show');
     Route::resource('products', ProductController::class)->except('show');
+    Route::post('/products/{product}/restore', [ProductController::class, 'restore'])->withTrashed()->name('products.restore');
     Route::get('/stok', [InventoryController::class, 'index'])->name('inventory.index');
     Route::put('/stok/{product}', [InventoryController::class, 'update'])->name('inventory.update');
     Route::get('/pesanan', [AdminOrderController::class, 'index'])->name('orders.index');

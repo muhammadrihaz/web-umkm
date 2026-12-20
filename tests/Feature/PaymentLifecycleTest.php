@@ -54,6 +54,77 @@ class PaymentLifecycleTest extends TestCase
         $this->assertSame(PaymentStatus::Unpaid, $order->refresh()->payment_status);
     }
 
+    public function test_admin_can_render_midtrans_order_details(): void
+    {
+        [$order] = $this->pendingOrder();
+        $this->actingAs(User::factory()->admin()->create())
+            ->get(route('admin.orders.show', $order))->assertOk()
+            ->assertSee($order->order_number)->assertSee('Menunggu pembayaran');
+    }
+
+    public function test_customer_can_cancel_unpaid_order_and_cannot_restart_payment(): void
+    {
+        [$order, , $product] = $this->pendingOrder();
+        $this->mock(MidtransGateway::class, function (MockInterface $mock): void {
+            $mock->shouldNotReceive('createTransaction');
+        });
+        $this->actingAs($order->user)->from(route('orders.show', $order))
+            ->post(route('orders.cancel', $order), ['reason' => 'Tidak jadi membeli'])
+            ->assertRedirect(route('orders.show', $order));
+        $this->assertSame(OrderStatus::Cancelled, $order->refresh()->order_status);
+        $this->assertNotNull($order->cancelled_at);
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'stock_on_hand' => 5, 'stock_reserved' => 0]);
+        $this->get(route('orders.show', $order))->assertOk()
+            ->assertSee('Pesanan dibatalkan.')->assertDontSee('Bayar / lanjutkan pembayaran')->assertDontSee('Batalkan pesanan</button>', false);
+        $this->post(route('payments.initialize', $order))->assertSessionHasErrors('payment');
+        $this->post(route('orders.cancel', $order), ['reason' => 'Tidak jadi membeli'])->assertSessionHasErrors('order');
+        $this->assertSame(1, $order->histories()->where('to_status', 'cancelled')->count());
+    }
+
+    public function test_paid_order_cannot_be_cancelled_or_paid_again(): void
+    {
+        [$order, $payment, $product] = $this->pendingOrder();
+        app(PaymentService::class)->applyVerifiedStatus($payment, $this->gatewayStatus($payment, 'settlement'));
+        $this->mock(MidtransGateway::class, function (MockInterface $mock): void {
+            $mock->shouldNotReceive('createTransaction');
+        });
+        $this->actingAs($order->user)->get(route('orders.show', $order))->assertOk()
+            ->assertSee('Lunas')->assertSee('tanpa konfirmasi pembayaran manual')
+            ->assertDontSee('Bayar / lanjutkan pembayaran')->assertDontSee('Batalkan pesanan</button>', false);
+        $this->post(route('orders.cancel', $order), ['reason' => 'Tidak jadi membeli'])->assertSessionHasErrors('order');
+        $this->post(route('payments.initialize', $order))->assertSessionHasErrors('payment');
+        $this->assertSame(OrderStatus::Confirmed, $order->refresh()->order_status);
+        $this->assertSame(3, $product->refresh()->stock_on_hand);
+        $this->assertSame(1, $order->payments()->count());
+    }
+
+    public function test_payment_received_after_customer_cancellation_requires_admin_review(): void
+    {
+        [$order, $payment, $product] = $this->pendingOrder();
+        $this->actingAs($order->user)->post(route('orders.cancel', $order), ['reason' => 'Tidak jadi membeli'])->assertRedirect();
+        app(PaymentService::class)->applyVerifiedStatus($payment, $this->gatewayStatus($payment, 'settlement'));
+
+        $this->assertSame(PaymentStatus::Paid, $order->refresh()->payment_status);
+        $this->assertSame(OrderStatus::Exception, $order->order_status);
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'stock_on_hand' => 5, 'stock_reserved' => 0]);
+        $this->get(route('orders.show', $order))->assertOk()->assertSee('Pesanan memerlukan pemeriksaan admin.');
+    }
+
+    public function test_payment_under_review_cannot_be_restarted_or_cancelled(): void
+    {
+        [$order, $payment, $product] = $this->pendingOrder();
+        app(PaymentService::class)->applyVerifiedStatus($payment, $this->gatewayStatus($payment, 'settlement', ['fraud_status' => 'challenge']));
+        $this->mock(MidtransGateway::class, function (MockInterface $mock): void {
+            $mock->shouldNotReceive('createTransaction');
+        });
+        $this->actingAs($order->user)->get(route('orders.show', $order))->assertOk()
+            ->assertSee('Pembayaran sedang diperiksa oleh penyedia pembayaran.')
+            ->assertDontSee('Bayar / lanjutkan pembayaran')->assertDontSee('Batalkan pesanan</button>', false);
+        $this->post(route('payments.initialize', $order))->assertSessionHasErrors('payment');
+        $this->post(route('orders.cancel', $order), ['reason' => 'Tidak jadi membeli'])->assertSessionHasErrors('order');
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'stock_on_hand' => 5, 'stock_reserved' => 2]);
+    }
+
     public function test_midtrans_failure_returns_an_error_without_marking_the_order_paid(): void
     {
         [$order, $payment, $product] = $this->pendingOrder();

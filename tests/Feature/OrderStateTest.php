@@ -53,6 +53,18 @@ class OrderStateTest extends TestCase
         app(OrderStatusService::class)->receiveCod($order, $admin);
     }
 
+    public function test_cod_details_render_and_explain_confirmation_and_cancellation(): void
+    {
+        [$order, , $admin] = $this->codOrder();
+        $this->actingAs($admin)->get(route('admin.orders.show', $order))->assertOk()->assertSee('Konfirmasi COD');
+        $this->actingAs($order->user)->get(route('orders.show', $order))->assertOk()
+            ->assertSee('Pesanan COD menunggu konfirmasi admin.')->assertSee('Batalkan pesanan');
+        app(OrderStatusService::class)->confirmCod($order, $admin);
+        $this->get(route('orders.show', $order))->assertOk()
+            ->assertSee('Pembatalan mandiri sudah ditutup.')->assertDontSee('Batalkan pesanan</button>', false);
+        $this->actingAs($admin)->get(route('admin.orders.show', $order))->assertOk()->assertSee('Catat uang COD diterima');
+    }
+
     public function test_fulfillment_cannot_skip_states_or_use_delivery_state_for_pickup(): void
     {
         [$order, , $admin] = $this->codOrder();

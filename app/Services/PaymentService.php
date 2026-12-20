@@ -26,6 +26,9 @@ class PaymentService
 
         $payment = DB::transaction(function () use ($order): Payment {
             $lockedOrder = Order::query()->lockForUpdate()->findOrFail($order->id);
+            if (! $lockedOrder->canPay()) {
+                throw ValidationException::withMessages(['payment' => 'Pembayaran hanya dapat dimulai untuk pesanan aktif yang belum dibayar dan tidak sedang diperiksa.']);
+            }
             $existing = $lockedOrder->payments()->whereIn('status', [PaymentStatus::Initializing, PaymentStatus::Pending, PaymentStatus::Challenge])->latest('attempt_number')->first();
             if ($existing) {
                 return $existing;

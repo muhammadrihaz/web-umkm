@@ -29,6 +29,20 @@ class Order extends Model
         return $this->belongsTo(User::class);
     }
 
+    public function canPay(): bool
+    {
+        return $this->payment_method === 'midtrans'
+            && $this->order_status === OrderStatus::AwaitingPayment
+            && in_array($this->payment_status, [PaymentStatus::Unpaid, PaymentStatus::Initializing, PaymentStatus::Pending, PaymentStatus::Failed], true);
+    }
+
+    public function canCancel(): bool
+    {
+        return in_array($this->order_status, [OrderStatus::AwaitingPayment, OrderStatus::AwaitingConfirmation], true)
+            && in_array($this->payment_status, [PaymentStatus::Unpaid, PaymentStatus::Initializing, PaymentStatus::Pending, PaymentStatus::Failed], true)
+            && $this->fulfillment_status === FulfillmentStatus::Unfulfilled;
+    }
+
     public function deliveryZone(): BelongsTo
     {
         return $this->belongsTo(DeliveryZone::class);

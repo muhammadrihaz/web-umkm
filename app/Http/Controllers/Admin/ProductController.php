@@ -59,4 +59,15 @@ class ProductController extends Controller
 
         return back()->with('success', 'Produk diarsipkan; histori transaksi tetap tersimpan.');
     }
+
+    public function restore(Product $product): RedirectResponse
+    {
+        if ($product->trashed()) {
+            $product->update(['is_active' => false]);
+            $product->restore();
+        }
+
+        return redirect()->route('admin.products.edit', $product)
+            ->with('success', 'Produk dipulihkan sebagai nonaktif. Periksa data dan stok, lalu aktifkan untuk menampilkannya di katalog.');
+    }
 }

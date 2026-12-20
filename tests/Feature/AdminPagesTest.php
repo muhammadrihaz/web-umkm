@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Product;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -41,5 +42,39 @@ class AdminPagesTest extends TestCase
         $this->assertDatabaseHas('delivery_zones', ['name' => 'Zona Uji', 'fee' => 12000]);
         $this->assertDatabaseHas('settings', ['key' => 'business.name', 'value' => 'Pangkonan Uji']);
         $this->get(route('admin.settings.edit'))->assertOk()->assertSee('Pangkonan Uji');
+    }
+
+    public function test_admin_can_restore_an_archived_product_then_reactivate_it(): void
+    {
+        $product = Product::factory()->create();
+        $this->actingAs(User::factory()->admin()->create())
+            ->delete(route('admin.products.destroy', $product))->assertRedirect();
+        $this->assertSoftDeleted($product);
+        $this->get(route('admin.products.index'))->assertOk()->assertSee('Pulihkan');
+
+        $this->post(route('admin.products.restore', $product))
+            ->assertRedirect(route('admin.products.edit', $product));
+        $this->assertFalse($product->refresh()->trashed());
+        $this->assertFalse($product->is_active);
+        $this->get(route('admin.products.edit', $product))->assertOk();
+        $this->get(route('catalog.show', $product))->assertNotFound();
+
+        $this->put(route('admin.products.update', $product), [
+            'category_id' => $product->category_id, 'sku' => $product->sku,
+            'name' => $product->name, 'description' => $product->description,
+            'unit' => $product->unit, 'price' => $product->price, 'is_active' => 1,
+        ])->assertRedirect(route('admin.products.index'));
+        $this->assertTrue($product->refresh()->is_active);
+        $this->get(route('catalog.show', $product))->assertOk();
+    }
+
+    public function test_restoring_products_requires_an_admin(): void
+    {
+        $product = Product::factory()->create();
+        $product->delete();
+        $this->post(route('admin.products.restore', $product))->assertRedirect(route('login'));
+        $this->actingAs(User::factory()->create())
+            ->post(route('admin.products.restore', $product))->assertForbidden();
+        $this->assertSoftDeleted($product);
     }
 }

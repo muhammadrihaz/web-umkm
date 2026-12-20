@@ -28,6 +28,29 @@ class AuthAuthorizationTest extends TestCase
         $this->actingAs(User::factory()->create())->get('/admin')->assertForbidden();
     }
 
+    public function test_numeric_password_shows_specific_indonesian_errors(): void
+    {
+        $this->followingRedirects()->from(route('register'))->post(route('register.store'), [
+            'name' => 'Pelanggan', 'email' => 'pelanggan@example.test',
+            'password' => '12345', 'password_confirmation' => '12345',
+        ])->assertOk()
+            ->assertSee('Kata sandi minimal 8 karakter.')
+            ->assertSee('Kata sandi harus mengandung setidaknya satu huruf, tidak boleh hanya angka.')
+            ->assertDontSee('validation.');
+        $this->assertGuest();
+        $this->assertDatabaseMissing('users', ['email' => 'pelanggan@example.test']);
+    }
+
+    public function test_registration_explains_missing_numbers_and_mismatched_confirmation(): void
+    {
+        $this->followingRedirects()->from(route('register'))->post(route('register.store'), [
+            'name' => 'Pelanggan', 'email' => 'pelanggan@example.test',
+            'password' => 'abcdefgh', 'password_confirmation' => 'different',
+        ])->assertOk()
+            ->assertSee('Konfirmasi kata sandi tidak sama dengan kata sandi.')
+            ->assertSee('Kata sandi harus mengandung setidaknya satu angka.');
+    }
+
     public function test_admin_can_open_admin_dashboard(): void
     {
         $this->actingAs(User::factory()->admin()->create())->get('/admin')->assertOk();
