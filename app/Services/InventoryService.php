@@ -39,11 +39,11 @@ class InventoryService
                     continue;
                 }
                 if ($reservation->status !== 'active') {
-                    throw ValidationException::withMessages(['stock' => 'Reservasi tidak lagi aktif. Pesanan memerlukan penanganan admin.']);
+                    throw ValidationException::withMessages(['stock' => 'Cadangan stok untuk pesanan ini sudah berakhir. Hubungi admin untuk memeriksa ketersediaan stok.']);
                 }
                 $product = Product::query()->lockForUpdate()->findOrFail($reservation->product_id);
                 if ($product->stock_reserved < $reservation->quantity || $product->stock_on_hand < $reservation->quantity) {
-                    throw ValidationException::withMessages(['stock' => 'Stok tidak konsisten. Pesanan ditahan untuk pemeriksaan.']);
+                    throw ValidationException::withMessages(['stock' => 'Jumlah stok tercatat tidak mencukupi untuk pesanan ini. Admin perlu memeriksa dan memperbarui stok sebelum pesanan dilanjutkan.']);
                 }
                 $product->stock_on_hand -= $reservation->quantity;
                 $product->stock_reserved -= $reservation->quantity;

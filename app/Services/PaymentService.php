@@ -21,7 +21,7 @@ class PaymentService
     public function initialize(Order $order): Payment
     {
         if ($order->payment_method !== 'midtrans') {
-            throw ValidationException::withMessages(['payment' => 'Metode pembayaran pesanan bukan Midtrans.']);
+            throw ValidationException::withMessages(['payment' => 'Pesanan ini tidak menggunakan pembayaran online. Periksa metode pembayaran pada detail pesanan.']);
         }
 
         $payment = DB::transaction(function () use ($order): Payment {
@@ -85,7 +85,7 @@ class PaymentService
         }
         $configuredMerchant = (string) config('pangkonan.midtrans.merchant_id');
         if ($configuredMerchant !== '' && isset($status['merchant_id']) && ! hash_equals($configuredMerchant, (string) $status['merchant_id'])) {
-            throw ValidationException::withMessages(['payment' => 'Merchant transaksi tidak cocok.']);
+            throw ValidationException::withMessages(['payment' => 'Data toko pada transaksi pembayaran tidak sesuai. Hubungi admin untuk pemeriksaan.']);
         }
 
         $transactionId = isset($status['transaction_id']) ? (string) $status['transaction_id'] : null;
@@ -162,11 +162,11 @@ class PaymentService
     private function normalizeIdrAmount(string $amount): int
     {
         if (! preg_match('/^(\d+)(?:\.(\d{1,2}))?$/', $amount, $matches)) {
-            throw ValidationException::withMessages(['payment' => 'Format nominal gateway tidak valid.']);
+            throw ValidationException::withMessages(['payment' => 'Jumlah pembayaran yang diterima dari layanan pembayaran tidak dapat dibaca. Hubungi admin untuk pemeriksaan.']);
         }
         $fraction = str_pad($matches[2] ?? '0', 2, '0');
         if ($fraction !== '00') {
-            throw ValidationException::withMessages(['payment' => 'Nominal IDR harus berupa rupiah bulat.']);
+            throw ValidationException::withMessages(['payment' => 'Jumlah pembayaran harus dalam rupiah bulat, tanpa pecahan desimal.']);
         }
 
         return (int) $matches[1];
@@ -195,11 +195,11 @@ class PaymentService
             return null;
         }
         if (! isset($status['refund_amount']) && $mapped === PaymentStatus::PartiallyRefunded) {
-            throw ValidationException::withMessages(['payment' => 'Nominal partial refund tidak tersedia.']);
+            throw ValidationException::withMessages(['payment' => 'Jumlah pengembalian sebagian dana belum diterima dari layanan pembayaran. Hubungi admin untuk pemeriksaan.']);
         }
         $amount = isset($status['refund_amount']) ? $this->normalizeIdrAmount((string) $status['refund_amount']) : $paymentAmount;
         if ($amount < 1 || $amount > $paymentAmount) {
-            throw ValidationException::withMessages(['payment' => 'Nominal refund tidak valid.']);
+            throw ValidationException::withMessages(['payment' => 'Jumlah pengembalian dana harus lebih dari Rp0 dan tidak boleh melebihi jumlah pembayaran.']);
         }
 
         return $amount;

@@ -50,16 +50,16 @@ class OrderStatusService
     public function updateFulfillment(Order $order, FulfillmentStatus $next, User $actor): Order
     {
         if (! in_array($order->order_status, [OrderStatus::Confirmed, OrderStatus::Processing], true)) {
-            throw ValidationException::withMessages(['order' => 'Status pesanan tidak mengizinkan pemenuhan.']);
+            throw ValidationException::withMessages(['order' => 'Pesanan hanya dapat disiapkan atau dikirim setelah dikonfirmasi. Periksa status pesanan terlebih dahulu.']);
         }
         if ($order->order_status === OrderStatus::AwaitingPayment || ($order->payment_method === 'midtrans' && $order->payment_status !== PaymentStatus::Paid)) {
             throw ValidationException::withMessages(['order' => 'Pesanan online yang belum dibayar tidak dapat diproses.']);
         }
         if ($order->fulfillment_method === 'pickup' && $next === FulfillmentStatus::OutForDelivery) {
-            throw ValidationException::withMessages(['fulfillment_status' => 'Pickup tidak memakai status dalam pengiriman.']);
+            throw ValidationException::withMessages(['fulfillment_status' => 'Pesanan ini diambil di toko. Pilih status Siap diambil, bukan Dalam pengiriman.']);
         }
         if ($order->fulfillment_method === 'delivery' && $next === FulfillmentStatus::ReadyForPickup) {
-            throw ValidationException::withMessages(['fulfillment_status' => 'Delivery tidak memakai status siap diambil.']);
+            throw ValidationException::withMessages(['fulfillment_status' => 'Pesanan ini dikirim ke alamat pelanggan. Pilih status Dalam pengiriman, bukan Siap diambil.']);
         }
         if (in_array($next, [FulfillmentStatus::PickedUp, FulfillmentStatus::Delivered], true) && $order->payment_method === 'cod' && ! $order->cod_received_at) {
             throw ValidationException::withMessages(['payment' => 'Uang COD harus dicatat sebelum pesanan diselesaikan.']);
@@ -76,7 +76,7 @@ class OrderStatusService
                 FulfillmentStatus::OutForDelivery->value => FulfillmentStatus::Delivered,
             ];
         if (($allowed[$order->fulfillment_status->value] ?? null) !== $next) {
-            throw ValidationException::withMessages(['fulfillment_status' => 'Transisi status pemenuhan tidak valid.']);
+            throw ValidationException::withMessages(['fulfillment_status' => 'Status pesanan harus diperbarui secara berurutan. Pilih tahap berikutnya sesuai proses penyiapan, pengiriman, atau pengambilan.']);
         }
         $previous = $order->fulfillment_status->value;
         $order->update(['fulfillment_status' => $next]);

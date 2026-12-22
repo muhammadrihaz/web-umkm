@@ -56,7 +56,7 @@ class PaymentController extends Controller
         try {
             $verified = $gateway->status($orderId);
             if (isset($payload['transaction_id'], $verified['transaction_id']) && (string) $payload['transaction_id'] !== (string) $verified['transaction_id']) {
-                throw ValidationException::withMessages(['transaction_id' => 'Transaction ID tidak cocok.']);
+                throw ValidationException::withMessages(['transaction_id' => 'Nomor transaksi tidak sesuai dengan catatan layanan pembayaran. Hubungi admin untuk pemeriksaan.']);
             }
             $service->applyVerifiedStatus($payment, $verified);
             $notification->update(['processed_at' => now(), 'attempts' => $notification->attempts + 1, 'last_error' => null]);

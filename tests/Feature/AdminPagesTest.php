@@ -50,7 +50,9 @@ class AdminPagesTest extends TestCase
         $this->actingAs(User::factory()->admin()->create())
             ->delete(route('admin.products.destroy', $product))->assertRedirect();
         $this->assertSoftDeleted($product);
-        $this->get(route('admin.products.index'))->assertOk()->assertSee('Pulihkan');
+        $this->get(route('admin.products.index'))->assertOk()
+            ->assertSee('Pulihkan (Unarsip)')
+            ->assertSee(route('admin.products.restore', $product));
 
         $this->post(route('admin.products.restore', $product))
             ->assertRedirect(route('admin.products.edit', $product));

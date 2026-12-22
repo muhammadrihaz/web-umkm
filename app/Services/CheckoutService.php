@@ -25,7 +25,7 @@ class CheckoutService
         $existing = Order::query()->where('user_id', $user->id)->where('idempotency_key', $idempotencyKey)->first();
         if ($existing) {
             if (! hash_equals($existing->payload_fingerprint, $fingerprint)) {
-                throw ValidationException::withMessages(['idempotency_key' => 'Kunci checkout telah digunakan untuk data berbeda.']);
+                throw ValidationException::withMessages(['idempotency_key' => 'Data pesanan berubah sejak checkout sebelumnya. Muat ulang halaman checkout dan coba lagi.']);
             }
 
             return $existing;
@@ -57,7 +57,7 @@ class CheckoutService
 
             $paymentMethod = $data['payment_method'];
             if ($paymentMethod === 'cod' && ! config('pangkonan.cod_enabled')) {
-                throw ValidationException::withMessages(['payment_method' => 'COD sedang tidak tersedia.']);
+                throw ValidationException::withMessages(['payment_method' => 'Bayar di tempat (COD) sedang tidak tersedia. Silakan pilih pembayaran online.']);
             }
             $order = $user->orders()->create([
                 'delivery_zone_id' => $zone?->id,
